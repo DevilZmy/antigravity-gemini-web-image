@@ -1,11 +1,12 @@
-# Gemini Web Studio (Image · Video · Task) — Antigravity Plugin (CDP 9223)
+# Gemini Web Studio (Image · Video · Task · FastVideo) — Antigravity Plugin (CDP 9223)
 
 [简体中文](README.md) | English
 
-An all-in-one **Google Antigravity** plugin sharing a single isolated Chrome/Edge CDP instance on port `9223`:
+An all-in-one **Google Antigravity** plugin sharing a single isolated Chrome/Edge CDP instance on port `9223` and unified persistent switches:
 1. **Gemini Web Image Generation & Editing** (`gemini.google.com`)
 2. **Google Flow Video Generation** (`flow.google.com` — text-to-video, start/end frames, and multi-reference ingredients)
 3. **Gemini Web Task Mode Delegation + Persistent Toggle** (delegate cloud research, writing, and planning tasks)
+4. **Audio-First Fast Video Analysis (`fast_video_audio.py`) + Persistent Toggle** (extracts Bilibili/local M4A audio & metadata in seconds so Antigravity reads the full timestamped audio directly, plus on-demand single-keyframe extraction)
 
 No extra API keys required, and completely isolated from your daily browser profile.
 
@@ -50,6 +51,12 @@ python scripts/google_flow_video.py --mode ingredients --ref char.png --ref bg.p
 python scripts/gemini_web_task.py --toggle status
 python scripts/gemini_web_task.py --toggle on
 python scripts/gemini_web_task.py --prompt "Compare the top 3 Python web frameworks in 2026" --out report.md
+
+# Audio-first fast video toggle & extraction
+python scripts/fast_video_audio.py --toggle status
+python scripts/fast_video_audio.py --toggle on
+python scripts/fast_video_audio.py --url "https://www.bilibili.com/video/BV1yVUpzkE58" --out-dir ./tmp
+python scripts/fast_video_audio.py --file demo.mp4 --frame 03:45 --out frame_0345.jpg
 ```
 
 ## License

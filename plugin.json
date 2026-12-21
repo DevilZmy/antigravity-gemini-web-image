@@ -1,11 +1,11 @@
 {
   "name": "gemini-web-image",
-  "displayName": "Gemini Web Studio (Image · Video · Task)",
-  "version": "1.2.0",
+  "displayName": "Gemini Web Studio (Image · Video · Task · FastVideo)",
+  "version": "1.3.0",
   "author": "DevilZmy",
   "homepage": "https://github.com/DevilZmy/antigravity-gemini-web-image",
   "repository": "https://github.com/DevilZmy/antigravity-gemini-web-image",
-  "description": "All-in-one CDP 9223 plugin for Antigravity: generate/edit images via Gemini Web, generate/animate videos via Google Flow (flow.google.com), and optionally delegate cloud research/writing/planning tasks to Gemini Web Task Mode.",
+  "description": "All-in-one CDP 9223 + audio-first plugin for Antigravity: generate/edit images via Gemini Web, generate/animate videos via Google Flow, delegate cloud tasks to Gemini Web Task Mode, and analyze Bilibili/local videos in seconds via audio-first M4A extraction with persistent toggles.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Generate a cute starry purple cat sticker on a white background",

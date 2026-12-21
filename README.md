@@ -1,11 +1,12 @@
-# Gemini Web Studio (Image · Video · Task) — Antigravity 全能插件（CDP 9223）
+# Gemini Web Studio (Image · Video · Task · FastVideo) — Antigravity 全能插件（CDP 9223）
 
 简体中文 | [English](README.en.md)
 
-一个适用于 **Google Antigravity** 的三合一插件：复用同一个独立 Chrome / Edge 调试端口（CDP `9223`），直接调用你自己已登录的 Google 账号完成：
+一个适用于 **Google Antigravity** 的四合一插件：复用同一个独立 Chrome / Edge 调试端口（CDP `9223`）与统一持久化开关目录，完成：
 1. **网页版 Gemini 文生图 / 参考图改图**（`gemini.google.com`）
 2. **Google Flow 视频生成**（`flow.google.com`，支持文生视频、首尾帧生视频、多图 Ingredients 参考）
 3. **网页版 Gemini「任务模式」委派 + 持久化开关**（将云端调研、写长文、方案策划等任务默认派给网页版 Gemini 干活）
+4. **音频优先极速看视频（Fast Video）+ 持久化开关**（直连提取 B 站/本地视频 `.m4a` 音频与元数据，几秒读完完整带时间戳逐字稿，并支持按需抽单帧图表）
 
 无需额外 API Key，也不影响你平时使用的浏览器。
 
@@ -81,6 +82,22 @@ python scripts/gemini_web_task.py --toggle flip
 
 # 直接派一个任务给网页版 Gemini 任务模式并保存结果
 python scripts/gemini_web_task.py --prompt "调研并对比 2026 年主流轻量级 Python Web 框架，输出 Markdown 报告" --out report.md
+```
+
+### 4. 音频优先极速看视频（Fast Video）& 开关控制
+
+```bash
+# 查看 / 开启 / 关闭 / 翻转「快速听片」开关
+python scripts/fast_video_audio.py --toggle status
+python scripts/fast_video_audio.py --toggle on
+python scripts/fast_video_audio.py --toggle off
+
+# 直连提取 B 站视频元数据 + 轻量 M4A 音频（自动绕开系统代理）
+python scripts/fast_video_audio.py --url "https://www.bilibili.com/video/BV1yVUpzkE58" --out-dir ./tmp
+
+# 本地视频 0.1 秒无损抽 M4A 音频，或按需抽单帧图表
+python scripts/fast_video_audio.py --file demo.mp4 --out-dir ./tmp
+python scripts/fast_video_audio.py --file demo.mp4 --frame 03:45 --out frame_0345.jpg
 ```
 
 ## 常用环境变量（可选）
