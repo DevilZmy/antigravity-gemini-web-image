@@ -1,15 +1,15 @@
 {
   "name": "gemini-web-image",
-  "displayName": "Gemini Web Image & Task (CDP)",
-  "version": "1.1.0",
+  "displayName": "Gemini Web Studio (Image · Video · Task)",
+  "version": "1.2.0",
   "author": "DevilZmy",
   "homepage": "https://github.com/DevilZmy/antigravity-gemini-web-image",
   "repository": "https://github.com/DevilZmy/antigravity-gemini-web-image",
-  "description": "Generate/edit images and optionally delegate cloud research/writing/planning tasks to your logged-in Gemini Web (gemini.google.com) session via an isolated Chrome CDP instance on port 9223.",
+  "description": "All-in-one CDP 9223 plugin for Antigravity: generate/edit images via Gemini Web, generate/animate videos via Google Flow (flow.google.com), and optionally delegate cloud research/writing/planning tasks to Gemini Web Task Mode.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Generate a cute starry purple cat sticker on a white background",
-    "Turn on Gemini Web Task Mode delegation",
-    "Delegate a research summary task to Gemini Web Task Mode"
+    "Generate a 16:9 anime video clip in Google Flow from this start frame",
+    "Turn on Gemini Web Task Mode delegation"
   ]
 }
