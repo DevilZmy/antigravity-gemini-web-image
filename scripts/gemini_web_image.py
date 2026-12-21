@@ -202,6 +202,20 @@ async def generate_image(prompt, out_path, refs=None, port=DEFAULT_PORT, new_cha
             url_now = await cdp.eval_js("location.href")
             raise RuntimeError(f"Gemini editor not found (possibly not logged in). Current URL: {url_now}")
 
+        # Ensure Chat mode is selected (not Task mode) before image generation
+        switched_chat = await cdp.eval_js("""(() => {
+          const btns = [...document.querySelectorAll('button.gem-segmented-button-action')]
+            .filter(b => b.offsetParent !== null);
+          const chatBtn = btns.find(b => /^(对话|Chat)$/i.test((b.innerText || '').trim()));
+          if (chatBtn && chatBtn.getAttribute('aria-pressed') !== 'true') {
+            chatBtn.click();
+            return true;
+          }
+          return false;
+        })()""")
+        if switched_chat:
+            await asyncio.sleep(0.6)
+
         before_imgs = await cdp.eval_js("""(() => {
           return [...document.querySelectorAll('img')]
             .filter(i => i.naturalWidth >= 200 && i.src)

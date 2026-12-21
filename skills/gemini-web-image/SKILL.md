@@ -1,11 +1,13 @@
 ---
 name: gemini-web-image
-description: Generate or edit images through your logged-in Gemini Web (gemini.google.com) session using an isolated Chrome/Edge CDP instance on port 9223. Supports text-to-image, reference-image editing, automatic browser launch, and lossless canvas extraction.
+description: Generate or edit images and delegate cloud research/writing/planning tasks through your logged-in Gemini Web (gemini.google.com) session using an isolated Chrome/Edge CDP instance on port 9223. Includes a persistent on/off switch for default Task Mode delegation.
 ---
 
-# Gemini Web Image (CDP 9223)
+# Gemini Web Image & Task Mode (CDP 9223)
 
-Use this skill whenever the user wants to generate or edit an image via their own logged-in Gemini Web account (`https://gemini.google.com/app`).
+Use this skill to:
+1. Generate or edit images through the user's logged-in Gemini Web (`https://gemini.google.com/app`) session.
+2. Delegate cloud research, planning, writing, or analysis tasks to Gemini Web's **Task Mode (`任务`)**, controlled by a persistent on/off toggle.
 
 ## Requirements
 
@@ -13,51 +15,57 @@ Use this skill whenever the user wants to generate or edit an image via their ow
 - Chrome or Edge installed locally
 - One-time Google sign-in inside the isolated `GeminiWebCDP` browser window
 
-## Usage
+Let `<plugin_dir>` be `~/.gemini/config/plugins/gemini-web-image` (`%USERPROFILE%\.gemini\config\plugins\gemini-web-image` on Windows).
 
-Run the bundled script (replace `<plugin_dir>` with `~/.gemini/config/plugins/gemini-web-image`, i.e. `%USERPROFILE%\.gemini\config\plugins\gemini-web-image` on Windows):
+## 1. Image Generation (`gemini_web_image.py`)
 
-### Text-to-image
+Automatically ensures Chat mode (`对话`) is active, submits the prompt/reference images, waits for completion, and extracts the full-resolution image (with automatic `<canvas>` fallback when Gemini revokes `blob:` URLs).
 
 ```bash
+# Text-to-image
 python "<plugin_dir>/scripts/gemini_web_image.py" \
   --prompt "A cute starry purple cat sticker on a clean white background" \
   --out "/path/to/output.png"
-```
 
-### Reference-image editing / img2img
-
-Pass `--ref` one or more times:
-
-```bash
+# Reference-image editing (--ref can be repeated)
 python "<plugin_dir>/scripts/gemini_web_image.py" \
   --prompt "Turn this character into a watercolor illustration" \
   --ref "/path/to/reference.png" \
   --out "/path/to/output.png"
 ```
 
-### Optional flags
+## 2. Task Mode Delegation (`gemini_web_task.py`)
 
-- `--port 9223` — CDP port (default `9223`)
-- `--keep-chat` — stay in the current Gemini Web conversation instead of navigating to a fresh `/app` chat
-- `--timeout 180` — max seconds to wait for image generation (default `180`)
+### Manage the persistent switch
 
-## Output
+```bash
+# Check status
+python "<plugin_dir>/scripts/gemini_web_task.py" --toggle status
 
-Prints a single JSON object to stdout:
-
-```json
-{
-  "ok": true,
-  "path": "C:\\path\\to\\output.png",
-  "bytes": 312071,
-  "mime": "image/png",
-  "naturalWidth": 1024,
-  "naturalHeight": 1024
-}
+# Turn default cloud-task delegation ON / OFF / flip
+python "<plugin_dir>/scripts/gemini_web_task.py" --toggle on
+python "<plugin_dir>/scripts/gemini_web_task.py" --toggle off
+python "<plugin_dir>/scripts/gemini_web_task.py" --toggle flip
 ```
+
+On Windows, users can also double-click `<plugin_dir>/scripts/toggle-task-delegation.bat`.
+
+### Run a task in Gemini Web Task Mode
+
+```bash
+python "<plugin_dir>/scripts/gemini_web_task.py" \
+  --prompt "Research and compare the top 3 lightweight Python web frameworks in 2026" \
+  --out "/path/to/report.md" \
+  --timeout 300
+```
+
+Optional flags:
+- `--file <path>` (repeatable) — attach local files/images to the task
+- `--keep-chat` — continue in the current Gemini Web task/chat instead of opening a fresh `/app` page
+- `--port 9223` — custom CDP port
+- `--timeout 300` — max seconds to wait for completion
 
 ## Troubleshooting
 
-- **Not logged in**: If the script reports `Gemini editor not found (possibly not logged in)`, launch `<plugin_dir>/scripts/launch-gemini-web-cdp.bat` (Windows) or let the script open the isolated browser, sign in to Google once, and re-run.
-- **Proxy**: On Windows/macOS/Linux, if a local proxy is listening on `127.0.0.1:7897` (or `GEMINI_CDP_PROXY` env var is set), the script automatically configures `--proxy-server` while bypassing `127.0.0.1;localhost`.
+- **Not logged in**: If either script reports `Gemini editor not found (possibly not logged in)`, launch `<plugin_dir>/scripts/launch-gemini-web-cdp.bat` (Windows) or let the script open the isolated browser, sign in to Google once, and re-run.
+- **Proxy**: Automatically detects `127.0.0.1:7897` (or set `GEMINI_CDP_PROXY`) while bypassing `127.0.0.1;localhost`.
