@@ -1,0 +1,15 @@
+{
+  "name": "gemini-web-image",
+  "displayName": "Gemini Web Image (CDP)",
+  "version": "1.0.0",
+  "author": "DevilZmy",
+  "homepage": "https://github.com/DevilZmy/antigravity-gemini-web-image",
+  "repository": "https://github.com/DevilZmy/antigravity-gemini-web-image",
+  "description": "Generate and edit images directly through your logged-in Gemini Web (gemini.google.com) session via an isolated Chrome CDP instance on port 9223.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Generate a cute starry purple cat sticker on a white background",
+    "Edit this reference image into a cozy Studio Ghibli watercolor scene",
+    "Check whether the Gemini Web CDP 9223 browser session is ready"
+  ]
+}
