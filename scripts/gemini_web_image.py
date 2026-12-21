@@ -140,6 +140,7 @@ class CdpClient:
     def __init__(self, ws):
         self.ws = ws
         self.mid = 0
+        self.events = []
 
     async def send(self, method, params=None):
         self.mid += 1
@@ -152,14 +153,35 @@ class CdpClient:
                 if "error" in msg:
                     raise RuntimeError(f"CDP {method} error: {msg['error']}")
                 return msg.get("result", {})
+            elif "method" in msg:
+                self.events.append(msg)
 
-    async def eval_js(self, expr, await_promise=False):
+    async def wait_for_event(self, event_name, timeout=8.0):
+        for idx, ev in enumerate(self.events):
+            if ev.get("method") == event_name:
+                return self.events.pop(idx).get("params", {})
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            rem = max(0.1, deadline - time.time())
+            try:
+                raw = await asyncio.wait_for(self.ws.recv(), timeout=rem)
+            except asyncio.TimeoutError:
+                break
+            msg = json.loads(raw)
+            if msg.get("method") == event_name:
+                return msg.get("params", {})
+            if "method" in msg:
+                self.events.append(msg)
+        raise TimeoutError(f"Timed out waiting for CDP event: {event_name}")
+
+    async def eval_js(self, expr, await_promise=False, user_gesture=True):
         res = await self.send(
             "Runtime.evaluate",
             {
                 "expression": expr,
                 "returnByValue": True,
                 "awaitPromise": await_promise,
+                "userGesture": user_gesture,
             },
         )
         if "exceptionDetails" in res:
@@ -228,20 +250,77 @@ async def generate_image(prompt, out_path, refs=None, port=DEFAULT_PORT, new_cha
             for r in abs_refs:
                 if not os.path.isfile(r):
                     raise FileNotFoundError(f"Reference image not found: {r}")
-            doc = await cdp.send("DOM.getDocument", {"depth": -1})
-            root_id = doc["result"]["root"]["nodeId"] if "result" in doc else doc["root"]["nodeId"]
-            q = await cdp.send(
-                "DOM.querySelectorAll",
-                {"nodeId": root_id, "selector": 'input[type="file"][accept*="image"]'},
-            )
-            node_ids = q.get("nodeIds", [])
-            if not node_ids:
-                q2 = await cdp.send("DOM.querySelectorAll", {"nodeId": root_id, "selector": 'input[type="file"]'})
-                node_ids = q2.get("nodeIds", [])
-            if not node_ids:
-                raise RuntimeError("No file input found on Gemini page for reference upload.")
-            await cdp.send("DOM.setFileInputFiles", {"nodeId": node_ids[0], "files": abs_refs})
-            await asyncio.sleep(2.5)
+
+            async def find_file_input_node_id():
+                doc = await cdp.send("DOM.getDocument", {"depth": -1})
+                root_id = doc["result"]["root"]["nodeId"] if "result" in doc else doc["root"]["nodeId"]
+                q = await cdp.send(
+                    "DOM.querySelectorAll",
+                    {"nodeId": root_id, "selector": 'input[type="file"][accept*="image"]'},
+                )
+                nids = q.get("nodeIds", [])
+                if not nids:
+                    q2 = await cdp.send("DOM.querySelectorAll", {"nodeId": root_id, "selector": 'input[type="file"]'})
+                    nids = q2.get("nodeIds", [])
+                return nids[0] if nids else None
+
+            uploaded = False
+            # Fast path: file input already mounted in DOM
+            existing_nid = await find_file_input_node_id()
+            if existing_nid:
+                await cdp.send("DOM.setFileInputFiles", {"nodeId": existing_nid, "files": abs_refs})
+                uploaded = True
+            else:
+                # Modern Gemini Web: intercept file chooser and trigger upload menu/button with userGesture
+                cdp.events.clear()
+                await cdp.send("Page.setInterceptFileChooserDialog", {"enabled": True})
+                try:
+                    # Try direct hidden image upload trigger first; otherwise open "+" upload menu -> click upload files
+                    triggered = await cdp.eval_js("""(() => {
+                        const hiddenImg = document.querySelector('[data-test-id="hidden-local-image-upload-button"]');
+                        if (hiddenImg) { hiddenImg.click(); return 'hidden_img'; }
+                        const directMenuBtn = document.querySelector('[data-test-id="local-images-files-uploader-button"]');
+                        if (directMenuBtn && directMenuBtn.offsetParent !== null) { directMenuBtn.click(); return 'direct_menu'; }
+                        const addBtn = [...document.querySelectorAll('button')].find(el => {
+                            if (el.offsetParent === null) return false;
+                            const a = (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('mattooltip') || '');
+                            return /上传和工具|打开上传文件菜单|上传文件|添加文件|upload|add files/i.test(a);
+                        });
+                        if (addBtn) { addBtn.click(); return 'opened_menu'; }
+                        return null;
+                    })()""")
+                    if triggered == "opened_menu":
+                        await asyncio.sleep(0.7)
+                        await cdp.eval_js("""(() => {
+                            const item = document.querySelector('[data-test-id="local-images-files-uploader-button"]') ||
+                                [...document.querySelectorAll('[role="menuitem"], .mat-mdc-menu-item, button')].find(el =>
+                                    el.offsetParent !== null &&
+                                    /上传文件|上传图片|upload files|upload image|from computer/i.test(
+                                        (el.innerText || '') + ' ' + (el.getAttribute('aria-label') || '')
+                                    )
+                                );
+                            if (item) { item.click(); return true; }
+                            return false;
+                        })()""")
+
+                    try:
+                        ev = await cdp.wait_for_event("Page.fileChooserOpened", timeout=6.0)
+                        backend_nid = ev.get("backendNodeId")
+                        if backend_nid:
+                            await cdp.send("DOM.setFileInputFiles", {"backendNodeId": backend_nid, "files": abs_refs})
+                            uploaded = True
+                    except TimeoutError:
+                        # Clicking the menu may have mounted the <input type="file"> without opening chooser
+                        mounted_nid = await find_file_input_node_id()
+                        if mounted_nid:
+                            await cdp.send("DOM.setFileInputFiles", {"nodeId": mounted_nid, "files": abs_refs})
+                            uploaded = True
+                finally:
+                    await cdp.send("Page.setInterceptFileChooserDialog", {"enabled": False})
+
+            if not uploaded:
+                raise RuntimeError("No file input or file chooser found on Gemini page for reference upload.")
+            await asyncio.sleep(min(8.0, 2.5 + 1.2 * len(abs_refs)))
 
         focused = await cdp.eval_js("""(() => {
           const el = document.querySelector('.ql-editor[role="textbox"], rich-textarea [contenteditable="true"]');

@@ -182,13 +182,14 @@ class CdpClient:
                 self.events.append(msg)
         raise TimeoutError(f"Timed out waiting for CDP event: {event_name}")
 
-    async def eval_js(self, expr, await_promise=False):
+    async def eval_js(self, expr, await_promise=False, user_gesture=True):
         res = await self.send(
             "Runtime.evaluate",
             {
                 "expression": expr,
                 "returnByValue": True,
                 "awaitPromise": await_promise,
+                "userGesture": user_gesture,
             },
         )
         if "exceptionDetails" in res:
@@ -433,10 +434,20 @@ async def upload_media_via_picker(cdp, trigger_js, file_path):
     cdp.events.clear()
     await cdp.send("Page.setInterceptFileChooserDialog", {"enabled": True})
     try:
-        clicked_slot = await cdp.eval_js(trigger_js)
-        if not clicked_slot:
-            raise RuntimeError("Could not click media/frame slot button.")
-        await asyncio.sleep(0.8)
+        # Check if picker upload button is already open; otherwise click the slot button
+        has_upload = await cdp.eval_js("""(() => {
+            return Boolean([...document.querySelectorAll('button, [role="menuitem"], [role="button"]')].find(
+                el => el.offsetParent !== null && (
+                    (el.innerText || '').includes('上传媒体') ||
+                    (el.innerText || '').includes('Upload media')
+                )
+            ));
+        })()""")
+        if not has_upload:
+            clicked_slot = await cdp.eval_js(trigger_js)
+            if not clicked_slot:
+                raise RuntimeError("Could not click media/frame slot button.")
+            await asyncio.sleep(0.8)
 
         # Click "上传媒体" / "Upload media" button in the picker
         clicked_upload = await cdp.eval_js("""(() => {
@@ -459,7 +470,7 @@ async def upload_media_via_picker(cdp, trigger_js, file_path):
             raise RuntimeError(f"fileChooserOpened missing backendNodeId: {ev}")
 
         await cdp.send("DOM.setFileInputFiles", {"backendNodeId": backend_node_id, "files": [abs_path]})
-        await asyncio.sleep(2.5)
+        await asyncio.sleep(4.5)
     finally:
         await cdp.send("Page.setInterceptFileChooserDialog", {"enabled": False})
 
@@ -511,13 +522,15 @@ async def download_card_via_cdp(port, cdp, thumb_src, out_path, timeout=90):
                 },
             )
 
+            await asyncio.sleep(2.5)
             src_json = json.dumps(thumb_src)
-            clicked = await cdp.eval_js(f"""(() => {{
+            click_js = f"""(() => {{
                 const targetSrc = {src_json};
                 const img = [...document.querySelectorAll('img[alt="生成的视频缩略图"], img[alt*="video thumbnail" i]')]
-                    .find(i => i.src === targetSrc);
+                    .find(i => i.src === targetSrc) || document.querySelector('img[alt="生成的视频缩略图"], img[alt*="video thumbnail" i]');
                 let dlBtn = null;
                 if (img) {{
+                    img.scrollIntoView({{block: 'center'}});
                     let cur = img.parentElement;
                     for (let depth = 0; cur && depth < 8; depth++, cur = cur.parentElement) {{
                         const b = cur.querySelector('button[aria-label="下载"], button[aria-label="Download"]');
@@ -528,18 +541,26 @@ async def download_card_via_cdp(port, cdp, thumb_src, out_path, timeout=90):
                     dlBtn = document.querySelector('button[aria-label="下载"], button[aria-label="Download"]');
                 }}
                 if (dlBtn) {{
+                    dlBtn.dispatchEvent(new MouseEvent('mouseover', {{bubbles: true}}));
                     dlBtn.click();
                     return true;
                 }}
                 return false;
-            }})()""")
+            }})()"""
+            clicked = await cdp.eval_js(click_js)
             if not clicked:
                 raise RuntimeError("Could not find download button ('下载' / 'Download') for generated video card.")
 
             # Wait for Browser.downloadProgress state=completed or non-crdownload file in tmp_dir
-            deadline = time.time() + timeout
+            start_wait = time.time()
+            retried_click = False
+            deadline = start_wait + timeout
             downloaded_file = None
             while time.time() < deadline:
+                # Retry click once after 12s if no file or .crdownload has appeared yet
+                if not retried_click and (time.time() - start_wait) > 12 and not list(pathlib.Path(tmp_dir).glob("*")):
+                    retried_click = True
+                    await cdp.eval_js(click_js)
                 # Drain any pending CDP download events non-blockingly
                 try:
                     raw = await asyncio.wait_for(bws.recv(), timeout=0.5)
